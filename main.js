@@ -194,17 +194,223 @@ function ensureHoneypotField(form) {
   return hpInput;
 }
 
-function isSpamSubmission(form) {
-  const hpInput = form.querySelector('input[name="company_website"]');
-  if (hpInput && hpInput.value.trim() !== '') {
+// ==========================================================================
+// АНТИСПАМ: ПОВЕДЕНЧЕСКИЙ АНАЛИЗ + ЗАДАЧКА ДЛЯ ПОДОЗРИТЕЛЬНЫХ
+// Нормальный посетитель не видит никаких проверок.
+// Подозрительный (набрал >= 3 баллов) получает простой пример.
+// Явный бот (заполнил ловушку / отправил за < 2 сек) получает фейковый успех.
+// ==========================================================================
+const BotGuard = (() => {
+  const SUSPICION_THRESHOLD = 3;
+  const RATE_LIMIT_MS = 60 * 1000;
+  const LAST_SUBMIT_KEY = 'caspian_last_submit';
+
+  const signals = { pointerMoves: 0, touches: 0, scrolls: 0, keys: 0 };
+  const formStates = new WeakMap();
+
+  function getFormState(form) {
+    let st = formStates.get(form);
+    if (!st) {
+      st = { firstFocusAt: 0, keys: 0, pastes: 0, verified: false, challengeShown: false };
+      formStates.set(form, st);
+    }
+    return st;
+  }
+
+  function formOf(target) {
+    if (!target || typeof target.closest !== 'function') return null;
+    return target.form || target.closest('form');
+  }
+
+  // Сбор сигналов поведения (учитываем только реальные события браузера)
+  let lastMoveAt = 0;
+  document.addEventListener('mousemove', (e) => {
+    if (!e.isTrusted) return;
+    const now = Date.now();
+    if (now - lastMoveAt > 50) { signals.pointerMoves++; lastMoveAt = now; }
+  }, { passive: true });
+  document.addEventListener('touchstart', (e) => { if (e.isTrusted) signals.touches++; }, { passive: true });
+  window.addEventListener('scroll', () => { signals.scrolls++; }, { passive: true });
+
+  document.addEventListener('keydown', (e) => {
+    if (!e.isTrusted) return;
+    signals.keys++;
+    const form = formOf(e.target);
+    if (form) getFormState(form).keys++;
+  }, true);
+
+  document.addEventListener('focusin', (e) => {
+    const form = formOf(e.target);
+    if (!form) return;
+    const st = getFormState(form);
+    if (!st.firstFocusAt) st.firstFocusAt = Date.now();
+  }, true);
+
+  document.addEventListener('paste', (e) => {
+    const form = formOf(e.target);
+    if (form) getFormState(form).pastes++;
+  }, true);
+
+  function getLastSubmit() {
+    try { return parseInt(localStorage.getItem(LAST_SUBMIT_KEY), 10) || 0; } catch (e) { return 0; }
+  }
+
+  /**
+   * Оценка отправки формы.
+   * @returns {'pass'|'challenge'|'block'}
+   */
+  function evaluate(form, textValues = []) {
+    const st = getFormState(form);
+
+    // Жесткие признаки бота -> тихий фейковый успех
+    const hp = form.querySelector('input[name="company_website"]');
+    if (hp && hp.value.trim() !== '') return 'block';
+    const sincePageLoad = Date.now() - PAGE_LOAD_TIMESTAMP;
+    if (sincePageLoad < 2000) return 'block';
+
+    // Человек уже решил задачку в этой форме
+    if (st.verified) return 'pass';
+
+    let score = 0;
+    if (sincePageLoad < 5000) score += 2;
+
+    if (!st.firstFocusAt) score += 2;                                   // поля заполнены без фокуса (скриптом)
+    else if (Date.now() - st.firstFocusAt < 1500) score += 2;           // вся форма за 1.5 сек
+
+    const totalInteraction = signals.pointerMoves + signals.touches + signals.scrolls + signals.keys;
+    if (totalInteraction === 0) score += 3;                             // ни мыши, ни тача, ни скролла
+    if (st.keys === 0 && st.pastes === 0) score += 1;                   // не печатал (автозаполнение даёт только +1)
+    if (navigator.webdriver) score += 3;                                // автоматизированный браузер
+
+    const text = textValues.filter(Boolean).join(' ');
+    if (/(https?:\/\/|www\.|\[url|<a\s|\.(ru|com|net|org|xyz|top|io)\b\/?)/i.test(text)) score += 3; // ссылки
+    if (/[a-z]{3,}/i.test(text) && !/[а-яё]/i.test(text)) score += 1;   // нет ни одной русской буквы
+
+    if (Date.now() - getLastSubmit() < RATE_LIMIT_MS) score += 3;      // повторная отправка в течение минуты
+
+    return score >= SUSPICION_THRESHOLD ? 'challenge' : 'pass';
+  }
+
+  function showChallenge(form, onVerified) {
+    const st = getFormState(form);
+    const existing = form.querySelector('.bot-check');
+    if (existing) {
+      const existingInput = existing.querySelector('.bot-check__input');
+      if (existingInput && existingInput.value.trim() !== '' && typeof existing._verify === 'function') {
+        existing._verify();
+        return;
+      }
+      existing.classList.remove('bot-check--shake');
+      void existing.offsetWidth;
+      existing.classList.add('bot-check--shake');
+      existingInput?.focus();
+      return;
+    }
+
+    let answer = 0;
+    let attempts = 0;
+    const uid = 'bc-' + Math.random().toString(36).slice(2, 8);
+
+    const box = document.createElement('div');
+    box.className = 'bot-check';
+    box.setAttribute('role', 'group');
+    box.innerHTML = `
+      <p class="bot-check__title">Подтвердите, что вы не робот</p>
+      <label class="bot-check__label" for="${uid}"></label>
+      <div class="bot-check__row">
+        <input type="text" id="${uid}" class="bot-check__input" inputmode="numeric" autocomplete="off" placeholder="Ответ">
+        <button type="button" class="btn btn--gold bot-check__btn">Подтвердить</button>
+      </div>
+      <p class="bot-check__error" aria-live="polite"></p>
+    `;
+
+    const label = box.querySelector('.bot-check__label');
+    const input = box.querySelector('.bot-check__input');
+    const btn = box.querySelector('.bot-check__btn');
+    const error = box.querySelector('.bot-check__error');
+
+    function newQuestion() {
+      const a = 2 + Math.floor(Math.random() * 8);
+      const b = 1 + Math.floor(Math.random() * 8);
+      answer = a + b;
+      label.textContent = `Сколько будет ${a} + ${b}?`;
+      input.value = '';
+    }
+
+    function verify() {
+      if (parseInt(input.value.trim(), 10) === answer) {
+        st.verified = true;
+        box.remove();
+        if (typeof onVerified === 'function') onVerified();
+        return;
+      }
+      attempts++;
+      if (attempts >= 3) {
+        attempts = 0;
+        newQuestion();
+        error.textContent = 'Неверно. Попробуйте новый пример.';
+      } else {
+        error.textContent = 'Неверный ответ, попробуйте ещё раз.';
+      }
+      input.focus();
+    }
+
+    box._verify = verify;
+
+    btn.addEventListener('click', verify);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); verify(); }
+    });
+
+    newQuestion();
+
+    // Вставляем блок перед кнопкой отправки (на уровне прямого потомка формы)
+    const submitBtn = form.querySelector('button[type="submit"]');
+    let anchor = submitBtn;
+    while (anchor && anchor.parentElement && anchor.parentElement !== form) anchor = anchor.parentElement;
+    if (anchor && anchor.parentElement === form) form.insertBefore(box, anchor);
+    else form.appendChild(box);
+
+    st.challengeShown = true;
+    input.focus();
+  }
+
+  // Повторная отправка формы после успешного решения задачки
+  function resubmit(form) {
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (typeof form.requestSubmit === 'function') form.requestSubmit(submitBtn || undefined);
+    else if (submitBtn) submitBtn.click();
+  }
+
+  /**
+   * Единая точка входа для обработчиков submit.
+   * @returns {'pass'|'challenge'|'block'} — при 'challenge' задачка уже показана
+   */
+  function guard(form, textValues) {
+    const verdict = evaluate(form, textValues);
+    if (verdict === 'challenge') showChallenge(form, () => resubmit(form));
+    return verdict;
+  }
+
+  function markSubmitted() {
+    try { localStorage.setItem(LAST_SUBMIT_KEY, String(Date.now())); } catch (e) {}
+  }
+
+  function validatePhone(input) {
+    if (!input) return true;
+    const digits = input.value.replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      input.setCustomValidity('Введите корректный номер телефона, например: +7 963 373-72-74');
+      input.reportValidity();
+      input.addEventListener('input', () => input.setCustomValidity(''), { once: true });
+      return false;
+    }
+    input.setCustomValidity('');
     return true;
   }
-  const elapsedMs = Date.now() - PAGE_LOAD_TIMESTAMP;
-  if (elapsedMs < 1500) {
-    return true;
-  }
-  return false;
-}
+
+  return { guard, evaluate, markSubmitted, validatePhone };
+})();
 
 function getCart() {
   try {
@@ -517,15 +723,24 @@ function initCheckoutForm() {
       return;
     }
 
-    const userName = document.getElementById('calc-name').value.trim();
-    const userPhone = document.getElementById('calc-phone').value.trim();
+    const nameInput = document.getElementById('calc-name');
+    const phoneInput = document.getElementById('calc-phone');
+    const msgInput = document.getElementById('calc-msg');
+
+    const userName = nameInput.value.trim();
+    const userPhone = phoneInput.value.trim();
+    const rawMsg = msgInput?.value.trim() || '';
     const userEmail = document.getElementById('calc-email')?.value.trim() || 'Не указан';
-    const userMsg = document.getElementById('calc-msg')?.value.trim() || 'Без комментария';
+    const userMsg = rawMsg || 'Без комментария';
     const safeUserName = escapeHtml(userName);
     const safeUserPhone = escapeHtml(userPhone);
 
-    // Проверка на спам-бота (Honeypot + время на странице)
-    if (isSpamSubmission(form)) {
+    if (!BotGuard.validatePhone(phoneInput)) return;
+
+    // Проверка на бота: поведение + простая задачка для подозрительных
+    const verdict = BotGuard.guard(form, [userName, rawMsg]);
+    if (verdict === 'challenge') return;
+    if (verdict === 'block') {
       form.innerHTML = `
         <div class="success-msg">
           <h3>Заявка успешно отправлена!</h3>
@@ -596,6 +811,7 @@ ${tgCartList}
 
       await Promise.allSettled([tgPromise, emailPromise]);
 
+      BotGuard.markSubmitted();
       localStorage.removeItem('caspian_cart');
       updateHeaderCartBadge();
       form.innerHTML = `
@@ -625,16 +841,25 @@ function initContactsPageForm() {
   form.addEventListener('submit', async function(e) {
     e.preventDefault();
 
-    const userName = document.getElementById('contact-name').value.trim();
-    const userPhone = document.getElementById('contact-phone').value.trim();
+    const nameInput = document.getElementById('contact-name');
+    const phoneInput = document.getElementById('contact-phone');
+    const msgInput = document.getElementById('contact-message');
+
+    const userName = nameInput.value.trim();
+    const userPhone = phoneInput.value.trim();
+    const rawMsg = msgInput?.value.trim() || '';
     const userEmail = document.getElementById('contact-email')?.value.trim() || 'Не указан';
     const serviceType = document.getElementById('contact-service')?.value || 'Консультация';
-    const userMsg = document.getElementById('contact-message')?.value.trim() || 'Без сообщения';
+    const userMsg = rawMsg || 'Без сообщения';
     const safeUserName = escapeHtml(userName);
     const safeUserPhone = escapeHtml(userPhone);
 
-    // Проверка на спам-бота (Honeypot + время на странице)
-    if (isSpamSubmission(form)) {
+    if (!BotGuard.validatePhone(phoneInput)) return;
+
+    // Проверка на бота: поведение + простая задачка для подозрительных
+    const verdict = BotGuard.guard(form, [userName, rawMsg]);
+    if (verdict === 'challenge') return;
+    if (verdict === 'block') {
       form.innerHTML = `
         <div style="text-align: center; padding: 2rem 1rem; color: var(--text-light);">
           <h3 style="color: var(--accent-gold); margin-bottom: 0.75rem; font-weight: 400; text-transform: uppercase;">Заявка отправлена!</h3>
@@ -687,6 +912,7 @@ function initContactsPageForm() {
 
       await Promise.allSettled([tgPromise, emailPromise]);
 
+      BotGuard.markSubmitted();
       form.innerHTML = `
         <div style="text-align: center; padding: 2rem 1rem; color: var(--text-light);">
           <h3 style="color: var(--accent-gold); margin-bottom: 0.75rem; font-weight: 400; text-transform: uppercase;">Заявка отправлена!</h3>

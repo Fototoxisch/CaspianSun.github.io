@@ -741,3 +741,101 @@ body.no-scroll {
   overflow: hidden;
   touch-action: none;
 }
+
+/* ==========================================================================
+   ANTISPAM CHALLENGE WIDGET (показывается только при подозрительном поведении)
+   ========================================================================== */
+.bot-check {
+  grid-column: 1 / -1;
+  margin: 1rem 0 1.25rem;
+  padding: 1rem 1.15rem;
+  background: rgba(212, 168, 90, 0.08);
+  border: 1px solid rgba(212, 168, 90, 0.4);
+  border-radius: var(--radius-sm);
+}
+
+.bot-check__title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-gold);
+  margin-bottom: 0.45rem;
+}
+
+.bot-check__label {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--text-light);
+  margin-bottom: 0.65rem;
+}
+
+.bot-check__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.bot-check__input {
+  flex: 1 1 120px;
+  max-width: 160px;
+  padding: 0.6rem 0.85rem;
+  font-family: var(--font-family);
+  font-size: 0.95rem;
+  color: var(--text-light);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-sm);
+}
+
+.bot-check__input:focus {
+  outline: none;
+  border-color: var(--accent-gold);
+}
+
+.bot-check__btn {
+  padding: 0.65rem 1.1rem;
+  font-size: 0.75rem;
+}
+
+.bot-check__error {
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  color: #ff7b7b;
+  min-height: 1em;
+}
+
+/* Светлая тема для формы корзины */
+.checkout-form .bot-check {
+  background: rgba(212, 168, 90, 0.14);
+  border-color: rgba(168, 122, 42, 0.45);
+}
+
+.checkout-form .bot-check__title {
+  color: #8a6118;
+}
+
+.checkout-form .bot-check__label {
+  color: var(--text-dark);
+}
+
+.checkout-form .bot-check__input {
+  color: var(--text-dark);
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.18);
+}
+
+.checkout-form .bot-check__error {
+  color: #c0392b;
+}
+
+@keyframes botCheckShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.bot-check--shake {
+  animation: botCheckShake 0.28s ease;
+}

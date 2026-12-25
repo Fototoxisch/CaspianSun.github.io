@@ -3144,20 +3144,35 @@
       form.addEventListener('submit', function(e) {
         e.preventDefault();
 
-        const hpInput = form.querySelector('input[name="company_website"]');
-        const elapsed = Date.now() - CALC_LOAD_TIME;
+        const nameInput = document.getElementById('client-name');
+        const phoneInput = document.getElementById('client-phone');
+        const commentInput = document.getElementById('client-comment');
 
-        if ((hpInput && hpInput.value.trim() !== '') || elapsed < 1500) {
-          showToast('Заявка успешно отправлена!');
-          form.reset();
-          return;
-        }
-
-        const userName = document.getElementById('client-name').value.trim();
-        const userPhone = document.getElementById('client-phone').value.trim();
+        const userName = nameInput.value.trim();
+        const userPhone = phoneInput.value.trim();
         const userLoc = document.getElementById('client-location').value;
-        const userComment = document.getElementById('client-comment').value.trim() || 'Без комментария';
+        const rawComment = commentInput.value.trim();
+        const userComment = rawComment || 'Без комментария';
         const totalStr = document.getElementById('kp-grand-total').textContent;
+
+        if (typeof BotGuard !== 'undefined') {
+          if (!BotGuard.validatePhone(phoneInput)) return;
+          const verdict = BotGuard.guard(form, [userName, rawComment]);
+          if (verdict === 'challenge') return;
+          if (verdict === 'block') {
+            showToast('Заявка успешно отправлена!');
+            form.reset();
+            return;
+          }
+        } else {
+          const hpInput = form.querySelector('input[name="company_website"]');
+          const elapsed = Date.now() - CALC_LOAD_TIME;
+          if ((hpInput && hpInput.value.trim() !== '') || elapsed < 1500) {
+            showToast('Заявка успешно отправлена!');
+            form.reset();
+            return;
+          }
+        }
 
         const submitBtn = document.getElementById('kp-submit-btn');
         const originalHtml = submitBtn.innerHTML;
@@ -3201,6 +3216,7 @@
         if (typeof emailjs !== 'undefined') {
           emailjs.send("service_gn15ngc", "template_3pwehbv", templateParams)
             .then(function() {
+              if (typeof BotGuard !== 'undefined') BotGuard.markSubmitted();
               showToast(`Спасибо, ${userName}! Ваша смета отправлена инженеру Caspian Sun.`);
               submitBtn.innerHTML = '<span>✓ Смета отправлена</span>';
             }, function(err) {
