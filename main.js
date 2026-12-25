@@ -1637,38 +1637,61 @@ function initScrollSpy() {
 // ==========================================================================
 // 8. ЗАГРУЗКА МОДУЛЕЙ ШАПКИ И ПОДВАЛА
 // ==========================================================================
+async function fetchLayoutFragment(path, cacheKey, isSubFolder, isHttp) {
+  let html = null;
+  try {
+    html = sessionStorage.getItem(cacheKey);
+  } catch (e) {}
+
+  if (!html) {
+    const response = await fetch(path);
+    if (!response.ok) return null;
+    html = await response.text();
+    try {
+      sessionStorage.setItem(cacheKey, html);
+    } catch (e) {}
+  }
+
+  if (html) {
+    if (isHttp) {
+      html = html
+        .replace(/href="(?!https?:|mailto:|tel:|#|\/)([^"]*\.html)"/g, 'href="/$1"')
+        .replace(/src="img\//g, 'src="/img/');
+    } else if (isSubFolder) {
+      html = html
+        .replace(/href="([^"]*\.html)"/g, 'href="../$1"')
+        .replace(/src="img\//g, 'src="../img/');
+    }
+  }
+  return html;
+}
+
 async function loadLayoutModules() {
+  const isHttp = window.location.protocol.startsWith('http');
   const isSubFolder = window.location.pathname.includes('/products/');
-  const headerPath = isSubFolder ? '../header.html' : 'header.html';
-  const footerPath = isSubFolder ? '../footer.html' : 'footer.html';
+  const headerPath = isHttp ? '/header.html' : (isSubFolder ? '../header.html' : 'header.html');
+  const footerPath = isHttp ? '/footer.html' : (isSubFolder ? '../footer.html' : 'footer.html');
 
   const headerPlaceholder = document.getElementById('header-placeholder');
-  if (headerPlaceholder) {
-    try {
-      const response = await fetch(headerPath);
-      if (response.ok) {
-        let html = await response.text();
-        if (isSubFolder) html = html.replace(/href="([^"]*\.html)"/g, 'href="../$1"');
-        headerPlaceholder.outerHTML = html;
-      }
-    } catch (error) {
-      console.error('Ошибка при загрузке шапки:', error);
-    }
-  }
-
   const footerPlaceholder = document.getElementById('footer-placeholder');
-  if (footerPlaceholder) {
-    try {
-      const response = await fetch(footerPath);
-      if (response.ok) {
-        let html = await response.text();
-        if (isSubFolder) html = html.replace(/href="([^"]*\.html)"/g, 'href="../$1"');
-        footerPlaceholder.outerHTML = html;
-      }
-    } catch (error) {
-      console.error('Ошибка при загрузке подвала:', error);
-    }
-  }
+
+  const [headerHtml, footerHtml] = await Promise.all([
+    headerPlaceholder
+      ? fetchLayoutFragment(headerPath, 'caspian_tpl_v2_header', isSubFolder, isHttp).catch(err => {
+          console.error('Ошибка при загрузке шапки:', err);
+          return null;
+        })
+      : Promise.resolve(null),
+    footerPlaceholder
+      ? fetchLayoutFragment(footerPath, 'caspian_tpl_v2_footer', isSubFolder, isHttp).catch(err => {
+          console.error('Ошибка при загрузке подвала:', err);
+          return null;
+        })
+      : Promise.resolve(null)
+  ]);
+
+  if (headerPlaceholder && headerHtml) headerPlaceholder.outerHTML = headerHtml;
+  if (footerPlaceholder && footerHtml) footerPlaceholder.outerHTML = footerHtml;
 
   initHeaderEvents();
   setActiveMenuLink();

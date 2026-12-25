@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 — Страница не найдена | Caspian Sun</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/x-icon" href="/img/logo/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/core.css">
+  <style>
+    .error-page {
+      min-height: calc(100vh - 220px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4rem 1.25rem;
+      background: radial-gradient(circle at 50% 25%, rgba(212, 168, 90, 0.08), transparent 60%), var(--bg-main);
+    }
+    .error-card {
+      max-width: 600px;
+      width: 100%;
+      text-align: center;
+      padding: 3rem 2rem;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-md);
+      backdrop-filter: blur(8px);
+    }
+    .error-code {
+      font-size: clamp(4.5rem, 12vw, 7rem);
+      font-weight: 300;
+      line-height: 1;
+      letter-spacing: 0.06em;
+      color: var(--accent-gold);
+      margin-bottom: 1rem;
+    }
+    .error-title {
+      font-size: clamp(1.25rem, 3vw, 1.75rem);
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-light);
+      margin-bottom: 1rem;
+    }
+    .error-desc {
+      font-size: 0.95rem;
+      line-height: 1.65;
+      color: var(--text-muted);
+      margin-bottom: 2rem;
+    }
+    .error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem;
+    }
+    @media (max-width: 480px) {
+      .error-card {
+        padding: 2.25rem 1.25rem;
+      }
+      .error-actions .btn {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+  </style>
+  <script src="/main.js" defer></script>
+</head>
+<body>
+  <div id="header-placeholder"></div>
+
+  <main class="error-page">
+    <div class="error-card">
+      <div class="error-code">404</div>
+      <h1 class="error-title">Страница не найдена</h1>
+      <p class="error-desc">
+        Возможно, ссылка устарела, страница была перемещена или в адресе допущена опечатка.
+        Вы можете вернуться на главную страницу или перейти в каталог оборудования.
+      </p>
+      <div class="error-actions">
+        <a href="/index.html" class="btn btn--gold">На главную &rarr;</a>
+        <a href="/products.html" class="btn btn--outline-light">В каталог</a>
+        <a href="/contacts.html" class="btn btn--outline-light">Контакты</a>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer-placeholder"></div>
+</body>
+</html>

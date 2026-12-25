@@ -209,9 +209,9 @@ def main():
         price_rub = format_price(item.get('Цена') or '0')
 
         if cat_id == 'kits':
-            og_image = "https://caspiansun.github.io/img/production/Production1.webp"
+            og_image = "https://caspiansun.ru/img/production/Production1.webp"
         else:
-            og_image = f"https://caspiansun.github.io/img/catalog/{cat_id}/{sku}/main.webp"
+            og_image = f"https://caspiansun.ru/img/catalog/{cat_id}/{sku}/main.webp"
 
         features_html = ""
         if item.get('Преимущества (для ИИ)'):
@@ -234,15 +234,22 @@ def main():
                 f'<img src="../img/catalog/{cat_id}/{sku}/main.webp" alt="{model}" id="pdpMainImage" '
                 f'onerror="this.onerror=null; this.src=\'../img/catalog/placeholder.webp\'">'
             )
-            gallery_thumbs_html = (
-                f'<img src="../img/catalog/{cat_id}/{sku}/main.webp" alt="{model}" '
-                f'class="pdp-gallery__thumb pdp-gallery__thumb--active" onerror="this.style.display=\'none\'">'
-            )
-            for i in range(1, 6):
-                gallery_thumbs_html += (
-                    f'<img src="../img/catalog/{cat_id}/{sku}/dop{i}.webp" alt="{model} фото {i}" '
-                    f'class="pdp-gallery__thumb" onerror="this.style.display=\'none\'">'
+            dop_indices = [
+                i for i in range(1, 6)
+                if os.path.exists(os.path.join(BASE_DIR, "img", "catalog", cat_id, sku, f"dop{i}.webp"))
+            ]
+            if dop_indices:
+                gallery_thumbs_html = (
+                    f'<img src="../img/catalog/{cat_id}/{sku}/main.webp" alt="{model}" '
+                    f'class="pdp-gallery__thumb pdp-gallery__thumb--active" loading="lazy" onerror="this.style.display=\'none\'">'
                 )
+                for i in dop_indices:
+                    gallery_thumbs_html += (
+                        f'<img src="../img/catalog/{cat_id}/{sku}/dop{i}.webp" alt="{model} фото {i}" '
+                        f'class="pdp-gallery__thumb" loading="lazy" onerror="this.style.display=\'none\'">'
+                    )
+            else:
+                gallery_thumbs_html = ""
 
         page_html = template
         page_html = page_html.replace('{{SEO_TITLE}}', seo_title)
